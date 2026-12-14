@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FocusFlow — Minimalist Pomodoro Study Timer</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Smooth progress ring transition */
+    .progress-ring__circle {
+      transition: stroke-dashoffset 0.35s linear, stroke 0.3s ease;
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+
+    /* Custom subtle scrollbar for tasks */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(156, 163, 175, 0.4);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(156, 163, 175, 0.6);
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-300 flex flex-col justify-between selection:bg-rose-500 selection:text-white">
+
+  <!-- Top Navigation Header -->
+  <header class="w-full max-w-2xl mx-auto px-4 pt-6 pb-2 flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <div id="brandIcon" class="w-8 h-8 rounded-xl bg-rose-500 flex items-center justify-center text-white shadow-sm transition-colors duration-300">
+        <!-- Timer SVG Icon -->
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="13" r="8"></circle>
+          <path d="M12 9v4l2 2"></path>
+          <path d="M5 3 2 6"></path>
+          <path d="m22 6-3-3"></path>
+          <path d="M12 2v3"></path>
+        </svg>
+      </div>
+      <span class="font-bold text-lg tracking-tight">FocusFlow</span>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <!-- Completed Sessions Counter Pill -->
+      <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-medium shadow-sm" title="Completed Focus Sessions">
+        <span id="sessionDot" class="w-2 h-2 rounded-full bg-rose-500"></span>
+        <span>Sessions: <strong id="sessionCount" class="font-semibold">0</strong></span>
+      </div>
+
+      <!-- Settings Modal Trigger -->
+      <button id="openSettingsBtn" aria-label="Timer Settings" class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition shadow-sm">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path>
+          <circle cx="12" cy="12" r="3"></circle>
+        </svg>
+      </button>
+
+      <!-- Dark / Light Mode Toggle -->
+      <button id="themeToggleBtn" aria-label="Toggle Dark Mode" class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition shadow-sm">
+        <!-- Sun Icon (shown in dark mode) -->
+        <svg id="sunIcon" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 hidden dark:block text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2"></path><path d="M12 20v2"></path>
+          <path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path>
+          <path d="M2 12h2"></path><path d="M20 12h2"></path>
+          <path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path>
+        </svg>
+        <!-- Moon Icon (shown in light mode) -->
+        <svg id="moonIcon" xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 block dark:hidden text-slate-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="w-full max-w-md mx-auto px-4 my-auto py-4 flex flex-col items-center gap-6">
+
+    <!-- Status Toast Banner (Replaces alert()) -->
+    <div id="statusToast" class="w-full hidden items-center justify-between px-4 py-2.5 rounded-2xl bg-slate-900 text-white dark:bg-slate-800 text-sm font-medium shadow-md transition-all">
+      <span id="statusToastText">Session complete!</span>
+      <button id="dismissToastBtn" class="text-xs opacity-75 hover:opacity-100 ml-3 underline">Dismiss</button>
+    </div>
+
+    <!-- Timer Card -->
+    <section class="w-full bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-sm flex flex-col items-center">
+
+      <!-- Mode Switcher Tabs -->
+      <div class="grid grid-cols-3 gap-1.5 p-1.5 w-full rounded-2xl bg-slate-100 dark:bg-slate-800/80 mb-7">
+        <button data-mode="pomodoro" class="mode-btn py-2 px-2 rounded-xl text-xs sm:text-sm font-semibold transition-all bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-sm">
+          Pomodoro
+        </button>
+        <button data-mode="shortBreak" class="mode-btn py-2 px-2 rounded-xl text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all">
+          Short Break
+        </button>
+        <button data-mode="longBreak" class="mode-btn py-2 px-2 rounded-xl text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all">
+          Long Break
+        </button>
+      </div>
+
+      <!-- Circular Progress Ring & Countdown -->
+      <div class="relative w-60 h-60 sm:w-64 sm:h-64 flex items-center justify-center mb-7">
+        <svg class="w-full h-full" viewBox="0 0 240 240">
+          <!-- Background Track Circle -->
+          <circle
+            class="text-slate-100 dark:text-slate-800"
+            stroke="currentColor"
+            stroke-width="10"
+            fill="transparent"
+            r="106"
+            cx="120"
+            cy="120"
+          />
+          <!-- Animated Progress Circle -->
+          <circle
+            id="progressCircle"
+            class="progress-ring__circle text-rose-500"
+            stroke="currentColor"
+            stroke-width="10"
+            stroke-linecap="round"
+            fill="transparent"
+            r="106"
+            cx="120"
+            cy="120"
+          />
+        </svg>
+
+        <!-- Center Time & Active Task Readout -->
+        <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
+          <span id="modeLabel" class="text-xs uppercase tracking-widest font-semibold text-slate-400 dark:text-slate-500 mb-1">
+            Focus Time
+          </span>
+          <div id="timeDisplay" class="font-mono text-5xl sm:text-6xl font-bold tracking-tight tabular-nums">
+            25:00
+          </div>
+          <p id="activeTaskBadge" class="mt-2 text-xs font-medium text-slate-500 dark:text-slate-400 truncate max-w-[170px]">
+            No active task selected
+          </p>
+        </div>
+      </div>
+
+      <!-- Primary Controls: Start, Pause, Reset -->
+      <div class="flex items-center justify-center gap-3 w-full">
+        <button id="startPauseBtn" class="flex-1 py-3.5 px-6 rounded-2xl bg-rose-500 hover:bg-rose-600 active:scale-[0.99] text-white font-semibold text-base shadow-sm transition-all flex items-center justify-center gap-2">
+          <svg id="playIcon" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
+            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+          </svg>
+          <svg id="pauseIcon" xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 hidden" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="6" y="4" width="4" height="16"></rect>
+            <rect x="14" y="4" width="4" height="16"></rect>
+          </svg>
+          <span id="startPauseText">Start</span>
+        </button>
+
+        <button id="resetBtn" aria-label="Reset Timer" title="Reset Timer (R)" class="p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-all">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+            <path d="M3 3v5h5"></path>
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- Inline Study Task List -->
+    <section class="w-full bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-sm">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm font-semibold tracking-tight">Study Tasks</h2>
+        <button id="clearCompletedBtn" class="text-xs text-slate-400 hover:text-rose-500 transition">
+          Clear completed
+        </button>
+      </div>
+
+      <!-- Add Task Form -->
+      <form id="taskForm" class="flex gap-2 mb-3">
+        <input
+          id="taskInput"
+          type="text"
+          maxlength="80"
+          placeholder="What are you working on?"
+          class="flex-1 px-3.5 py-2.5 text-sm rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-transparent focus:border-rose-500 focus:bg-white dark:focus:bg-slate-900 outline-none transition"
+        />
+        <button type="submit" class="px-4 py-2.5 rounded-xl bg-slate-800 dark:bg-slate-700 hover:bg-slate-700 dark:hover:bg-slate-600 text-white text-sm font-medium transition">
+          Add
+        </button>
+      </form>
+
+      <!-- Tasks Container -->
+      <ul id="taskList" class="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+        <!-- Tasks injected dynamically -->
+      </ul>
+      <p id="emptyTasksMsg" class="text-xs text-center text-slate-400 dark:text-slate-500 py-3">
+        Add a task above and click it to set your active focus goal.
+      </p>
+    </section>
+  </main>
+
+  <!-- Keyboard Shortcuts Footer -->
+  <footer class="w-full max-w-2xl mx-auto px-4 py-4 text-center text-xs text-slate-400 dark:text-slate-500">
+    Shortcuts: <kbd class="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 font-mono text-[11px]">Space</kbd> Start / Pause &bull;
+    <kbd class="px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 font-mono text-[11px]">R</kbd> Reset
+  </footer>
+
+  <!-- Customizable Durations Modal -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4">
+    <div class="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xl">
+      <div class="flex items-center justify-between mb-5">
+        <h3 class="text-base font-bold">Timer Settings (Minutes)</h3>
+        <button id="closeSettingsBtn" aria-label="Close Settings" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18"></path><path d="m6 6 12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <form id="settingsForm" class="space-y-4">
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label for="pomodoroInput" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Pomodoro</label>
+            <input id="pomodoroInput" type="number" min="1" max="120" required class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-mono font-semibold outline-none focus:ring-2 focus:ring-rose-500" />
+          </div>
+          <div>
+            <label for="shortBreakInput" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Short Break</label>
+            <input id="shortBreakInput" type="number" min="1" max="60" required class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-mono font-semibold outline-none focus:ring-2 focus:ring-teal-500" />
+          </div>
+          <div>
+            <label for="longBreakInput" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">Long Break</label>
+            <input id="longBreakInput" type="number" min="1" max="90" required class="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-mono font-semibold outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+          <span class="text-xs font-medium text-slate-600 dark:text-slate-300">Sound notification</span>
+          <div class="flex items-center gap-2">
+            <button type="button" id="testSoundBtn" class="text-xs px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition">
+              Test Chime
+            </button>
+            <input id="soundToggleInput" type="checkbox" checked class="w-4 h-4 accent-rose-500 rounded cursor-pointer" />
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3">
+          <button type="button" id="cancelSettingsBtn" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+            Cancel
+          </button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-sm font-semibold shadow-sm transition">
+            Save Changes
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * FocusFlow Pomodoro Study Timer
+     * Self-contained application with Web Audio API chime, localStorage persistence,
+     * task tracking, and responsive SVG circular progress indicator.
+     */
+    (function () {
+      // --- State & Configuration ---
+      const DEFAULT_DURATIONS = {
+        pomodoro: 25,
+        shortBreak: 5,
+        longBreak: 15,
+      };
+
+      const MODE_META = {
+        pomodoro: {
+          label: 'Focus Time',
+          accentBg: 'bg-rose-500',
+          accentHover: 'hover:bg-rose-600',
+          accentText: 'text-rose-500',
+          tabActiveText: 'text-rose-600 dark:text-rose-400',
+        },
+        shortBreak: {
+          label: 'Short Break',
+          accentBg: 'bg-teal-500',
+          accentHover: 'hover:bg-teal-600',
+          accentText: 'text-teal-500',
+          tabActiveText: 'text-teal-600 dark:text-teal-400',
+        },
+        longBreak: {
+          label: 'Long Break',
+          accentBg: 'bg-indigo-500',
+          accentHover: 'hover:bg-indigo-600',
+          accentText: 'text-indigo-500',
+          tabActiveText: 'text-indigo-600 dark:text-indigo-400',
+        },
+      };
+
+      let state = {
+        durations: loadStorage('ff_durations', DEFAULT_DURATIONS),
+        mode: 'pomodoro',
+        timeLeft: 25 * 60,
+        totalTime: 25 * 60,
+        isRunning: false,
+        timerId: null,
+        completedSessions: loadStorage('ff_sessions', 0),
+        soundEnabled: loadStorage('ff_sound', true),
+        tasks: loadStorage('ff_tasks', []),
+        activeTaskId: loadStorage('ff_activeTask', null),
+      };
+
+      // Initialize timeLeft from saved duration
+      state.timeLeft = state.durations[state.mode] * 60;
+      state.totalTime = state.timeLeft;
+
+      // --- DOM Elements ---
+      const timeDisplay = document.getElementById('timeDisplay');
+      const modeLabel = document.getElementById('modeLabel');
+      const progressCircle = document.getElementById('progressCircle');
+      const startPauseBtn = document.getElementById('startPauseBtn');
+      const startPauseText = document.getElementById('startPauseText');
+      const playIcon = document.getElementById('playIcon');
+      const pauseIcon = document.getElementById('pauseIcon');
+      const resetBtn = document.getElementById('resetBtn');
+      const sessionCountEl = document.getElementById('sessionCount');
+      const modeBtns = document.querySelectorAll('.mode-btn');
+      const brandIcon = document.getElementById('brandIcon');
+      const sessionDot = document.getElementById('sessionDot');
+      const statusToast = document.getElementById('statusToast');
+      const statusToastText = document.getElementById('statusToastText');
+      const dismissToastBtn = document.getElementById('dismissToastBtn');
+
+      // Task DOM
+      const taskForm = document.getElementById('taskForm');
+      const taskInput = document.getElementById('taskInput');
+      const taskList = document.getElementById('taskList');
+      const emptyTasksMsg = document.getElementById('emptyTasksMsg');
+      const activeTaskBadge = document.getElementById('activeTaskBadge');
+      const clearCompletedBtn = document.getElementById('clearCompletedBtn');
+
+      // Settings & Theme DOM
+      const themeToggleBtn = document.getElementById('themeToggleBtn');
+      const settingsModal = document.getElementById('settingsModal');
+      const openSettingsBtn = document.getElementById('openSettingsBtn');
+      const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+      const cancelSettingsBtn = document.getElementById('cancelSettingsBtn');
+      const settingsForm = document.getElementById('settingsForm');
+      const pomodoroInput = document.getElementById('pomodoroInput');
+      const shortBreakInput = document.getElementById('shortBreakInput');
+      const longBreakInput = document.getElementById('longBreakInput');
+      const soundToggleInput = document.getElementById('soundToggleInput');
+      const testSoundBtn = document.getElementById('testSoundBtn');
+
+      // --- Circular Progress Ring Setup ---
+      const radius = progressCircle.r.baseVal.value;
+      const circumference = 2 * Math.PI * radius;
+      progressCircle.style.strokeDasharray = `${circumference} ${circumference}`;
+      progressCircle.style.strokeDashoffset = 0;
+
+      function setProgress(percent) {
+        const offset = circumference - (percent / 100) * circumference;
+        progressCircle.style.strokeDashoffset = offset;
+      }
+
+      // --- Storage Helpers ---
+      function loadStorage(key, fallback) {
+        try {
+          const raw = localStorage.getItem(key);
+          return raw !== null ? JSON.parse(raw) : fallback;
+        } catch (e) {
+          return fallback;
+        }
+      }
+
+      function saveStorage(key, value) {
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+        } catch (e) {
+          // Ignore storage quota errors
+        }
+      }
+
+      // --- Web Audio API Gentle Bell Chime ---
+      function playGentleChime() {
+        if (!state.soundEnabled) return;
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          const ctx = new AudioCtx();
+          const now = ctx.currentTime;
+
+          // Two harmonious sine-wave bell tones (C5 and G5)
+          const notes = [523.25, 783.99];
+          notes.forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.18);
+
+            gain.gain.setValueAtTime(0.001, now + idx * 0.18);
+            gain.gain.exponentialRampToValueAtTime(0.22, now + idx * 0.18 + 0.04);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.18 + 1.4);
+
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+
+            osc.start(now + idx * 0.18);
+            osc.stop(now + idx * 0.18 + 1.5);
+          });
+        } catch (err) {
+          console.warn('Web Audio API unavailable:', err);
+        }
+      }
+
+      // --- Toast Notification ---
+      function showToast(message) {
+        statusToastText.textContent = message;
+        statusToast.classList.remove('hidden');
+        statusToast.classList.add('flex');
+      }
+
+      function hideToast() {
+        statusToast.classList.add('hidden');
+        statusToast.classList.remove('flex');
+      }
+
+      dismissToastBtn.addEventListener('click', hideToast);
+
+      // --- Timer Logic ---
+      function formatTime(seconds) {
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+      }
+
+      function updateDisplay() {
+        const formatted = formatTime(state.timeLeft);
+        timeDisplay.textContent = formatted;
+        document.title = `${formatted} — ${MODE_META[state.mode].label} | FocusFlow`;
+
+        const progressPercent = state.totalTime > 0
+          ? ((state.totalTime - state.timeLeft) / state.totalTime) * 100
+          : 0;
+        setProgress(progressPercent);
+      }
+
+      function updateControlUI() {
+        if (state.isRunning) {
+          startPauseText.textContent = 'Pause';
+          playIcon.classList.add('hidden');
+          pauseIcon.classList.remove('hidden');
+        } else {
+          startPauseText.textContent = 'Start';
+          playIcon.classList.remove('hidden');
+          pauseIcon.classList.add('hidden');
+        }
+      }
+
+      function applyModeTheme(mode) {
+        const meta = MODE_META[mode];
+        modeLabel.textContent = meta.label;
+
+        // Update ring, brand icon, dot, and main button colors
+        progressCircle.classList.remove('text-rose-500', 'text-teal-500', 'text-indigo-500');
+        progressCircle.classList.add(meta.accentText);
+
+        brandIcon.classList.remove('bg-rose-500', 'bg-teal-500', 'bg-indigo-500');
+        brandIcon.classList.add(meta.accentBg);
+
+        sessionDot.classList.remove('bg-rose-500', 'bg-teal-500', 'bg-indigo-500');
+        sessionDot.classList.add(meta.accentBg);
+
+        startPauseBtn.classList.remove(
+          'bg-rose-500', 'hover:bg-rose-600',
+          'bg-teal-500', 'hover:bg-teal-600',
+          'bg-indigo-500', 'hover:bg-indigo-600'
+        );
+        startPauseBtn.classList.add(meta.accentBg, meta.accentHover);
+
+        // Update mode tab active styles
+        modeBtns.forEach((btn) => {
+          const isTarget = btn.dataset.mode === mode;
+          btn.className = isTarget
+            ? `mode-btn py-2 px-2 rounded-xl text-xs sm:text-sm font-semibold transition-all bg-white dark:bg-slate-900 ${meta.tabActiveText} shadow-sm`
+            : 'mode-btn py-2 px-2 rounded-xl text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all';
+        });
+      }
+
+      function switchMode(newMode) {
+        pauseTimer();
+        state.mode = newMode;
+        state.totalTime = state.durations[newMode] * 60;
+        state.timeLeft = state.totalTime;
+        applyModeTheme(newMode);
+        updateDisplay();
+        hideToast();
+      }
+
+      function startTimer() {
+        if (state.isRunning) return;
+        hideToast();
+        state.isRunning = true;
+        updateControlUI();
+
+        const endTime = Date.now() + state.timeLeft * 1000;
+
+        state.timerId = setInterval(() => {
+          const remaining = Math.round((endTime - Date.now()) / 1000);
+          if (remaining <= 0) {
+            state.timeLeft = 0;
+            updateDisplay();
+            handleTimerComplete();
+          } else {
+            state.timeLeft = remaining;
+            updateDisplay();
+          }
+        }, 250);
+      }
+
+      function pauseTimer() {
+        state.isRunning = false;
+        clearInterval(state.timerId);
+        state.timerId = null;
+        updateControlUI();
+      }
+
+      function resetTimer() {
+        pauseTimer();
+        state.totalTime = state.durations[state.mode] * 60;
+        state.timeLeft = state.totalTime;
+        updateDisplay();
+        hideToast();
+      }
+
+      function handleTimerComplete() {
+        pauseTimer();
+        playGentleChime();
+
+        if (state.mode === 'pomodoro') {
+          state.completedSessions += 1;
+          sessionCountEl.textContent = state.completedSessions;
+          saveStorage('ff_sessions', state.completedSessions);
+
+          const nextMode = state.completedSessions % 4 === 0 ? 'longBreak' : 'shortBreak';
+          showToast(`Focus session complete! Time for a ${nextMode === 'longBreak' ? 'Long Break' : 'Short Break'}.`);
+          switchMode(nextMode);
+          // Re-show toast after switchMode clears it
+          showToast(`Focus session #${state.completedSessions} complete! Ready for your break.`);
+        } else {
+          switchMode('pomodoro');
+          showToast('Break finished! Ready to start your next focus session.');
+        }
+      }
+
+      // --- Task List Management ---
+      function renderTasks() {
+        taskList.innerHTML = '';
+
+        if (state.tasks.length === 0) {
+          emptyTasksMsg.classList.remove('hidden');
+        } else {
+          emptyTasksMsg.classList.add('hidden');
+        }
+
+        // Update active task badge inside timer ring
+        const activeTask = state.tasks.find((t) => t.id === state.activeTaskId && !t.completed);
+        activeTaskBadge.textContent = activeTask ? `Goal: ${activeTask.text}` : 'No active task selected';
+
+        state.tasks.forEach((task) => {
+          const isSelected = task.id === state.activeTaskId && !task.completed;
+          const li = document.createElement('li');
+          li.className = `group flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-sm transition cursor-pointer ${
+            isSelected
+              ? 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800'
+              : 'bg-slate-50 dark:bg-slate-800/50 border-transparent hover:border-slate-200 dark:hover:border-slate-700'
+          }`;
+
+          // Left side: checkbox + label
+          const leftDiv = document.createElement('div');
+          leftDiv.className = 'flex items-center gap-2.5 flex-1 min-w-0';
+
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.checked = task.completed;
+          checkbox.className = 'w-4 h-4 accent-rose-500 rounded cursor-pointer shrink-0';
+          checkbox.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleTaskCompleted(task.id);
+          });
+
+          const span = document.createElement('span');
+          span.textContent = task.text;
+          span.className = `truncate ${
+            task.completed ? 'line-through text-slate-400 dark:text-slate-500' : 'font-medium'
+          }`;
+
+          leftDiv.appendChild(checkbox);
+          leftDiv.appendChild(span);
+
+          // Right side: active indicator + delete button
+          const rightDiv = document.createElement('div');
+          rightDiv.className = 'flex items-center gap-1.5 shrink-0';
+
+          if (isSelected) {
+            const badge = document.createElement('span');
+            badge.textContent = 'Active';
+            badge.className = 'text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-500 text-white';
+            rightDiv.appendChild(badge);
+          }
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.ariaLabel = 'Delete task';
+          delBtn.className = 'p-1 text-slate-400 hover:text-rose-500 opacity-70 group-hover:opacity-100 transition';
+          delBtn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`;
+          delBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            deleteTask(task.id);
+          });
+
+          rightDiv.appendChild(delBtn);
+          li.appendChild(leftDiv);
+          li.appendChild(rightDiv);
+
+          // Clicking row sets it as active focus goal
+          li.addEventListener('click', () => {
+            if (!task.completed) {
+              state.activeTaskId = state.activeTaskId === task.id ? null : task.id;
+              saveStorage('ff_activeTask', state.activeTaskId);
+              renderTasks();
+            }
+          });
+
+          taskList.appendChild(li);
+        });
+      }
+
+      function addTask(text) {
+        const clean = text.trim();
+        if (!clean) return;
+        const newTask = {
+          id: Date.now().toString(),
+          text: clean,
+          completed: false,
+        };
+        state.tasks.unshift(newTask);
+        if (!state.activeTaskId) {
+          state.activeTaskId = newTask.id;
+          saveStorage('ff_activeTask', state.activeTaskId);
+        }
+        saveStorage('ff_tasks', state.tasks);
+        renderTasks();
+      }
+
+      function toggleTaskCompleted(id) {
+        state.tasks = state.tasks.map((t) =>
+          t.id === id ? { ...t, completed: !t.completed } : t
+        );
+        if (state.activeTaskId === id) {
+          state.activeTaskId = null;
+          saveStorage('ff_activeTask', null);
+        }
+        saveStorage('ff_tasks', state.tasks);
+        renderTasks();
+      }
+
+      function deleteTask(id) {
+        state.tasks = state.tasks.filter((t) => t.id !== id);
+        if (state.activeTaskId === id) {
+          state.activeTaskId = null;
+          saveStorage('ff_activeTask', null);
+        }
+        saveStorage('ff_tasks', state.tasks);
+        renderTasks();
+      }
+
+      taskForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        addTask(taskInput.value);
+        taskInput.value = '';
+      });
+
+      clearCompletedBtn.addEventListener('click', () => {
+        state.tasks = state.tasks.filter((t) => !t.completed);
+        saveStorage('ff_tasks', state.tasks);
+        renderTasks();
+      });
+
+      // --- Settings Modal & Theme Toggle ---
+      function openSettings() {
+        pomodoroInput.value = state.durations.pomodoro;
+        shortBreakInput.value = state.durations.shortBreak;
+        longBreakInput.value = state.durations.longBreak;
+        soundToggleInput.checked = state.soundEnabled;
+        settingsModal.classList.remove('hidden');
+        settingsModal.classList.add('flex');
+      }
+
+      function closeSettings() {
+        settingsModal.classList.add('hidden');
+        settingsModal.classList.remove('flex');
+      }
+
+      openSettingsBtn.addEventListener('click', openSettings);
+      closeSettingsBtn.addEventListener('click', closeSettings);
+      cancelSettingsBtn.addEventListener('click', closeSettings);
+
+      settingsModal.addEventListener('click', (e) => {
+        if (e.target === settingsModal) closeSettings();
+      });
+
+      testSoundBtn.addEventListener('click', () => {
+        const prev = state.soundEnabled;
+        state.soundEnabled = true;
+        playGentleChime();
+        state.soundEnabled = prev;
+      });
+
+      settingsForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const p = Math.min(120, Math.max(1, parseInt(pomodoroInput.value, 10) || 25));
+        const s = Math.min(60, Math.max(1, parseInt(shortBreakInput.value, 10) || 5));
+        const l = Math.min(90, Math.max(1, parseInt(longBreakInput.value, 10) || 15));
+
+        state.durations = { pomodoro: p, shortBreak: s, longBreak: l };
+        state.soundEnabled = soundToggleInput.checked;
+
+        saveStorage('ff_durations', state.durations);
+        saveStorage('ff_sound', state.soundEnabled);
+
+        resetTimer();
+        closeSettings();
+      });
+
+      // Dark / Light Mode Initialization & Toggle
+      function initTheme() {
+        const savedTheme = loadStorage('ff_theme', null);
+        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
+          document.documentElement.classList.add('dark');
+        } else {
+          document.documentElement.classList.remove('dark');
+        }
+      }
+
+      themeToggleBtn.addEventListener('click', () => {
+        const isDark = document.documentElement.classList.toggle('dark');
+        saveStorage('ff_theme', isDark ? 'dark' : 'light');
+      });
+
+      // --- Event Listeners & Keyboard Shortcuts ---
+      startPauseBtn.addEventListener('click', () => {
+        if (state.isRunning) {
+          pauseTimer();
+        } else {
+          startTimer();
+        }
+      });
+
+      resetBtn.addEventListener('click', resetTimer);
+
+      modeBtns.forEach((btn) => {
+        btn.addEventListener('click', () => switchMode(btn.dataset.mode));
+      });
+
+      document.addEventListener('keydown', (e) => {
+        // Ignore shortcuts when typing in inputs or when modal is open
+        const tag = document.activeElement.tagName.toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || !settingsModal.classList.contains('hidden')) {
+          if (e.key === 'Escape' && !settingsModal.classList.contains('hidden')) {
+            closeSettings();
+          }
+          return;
+        }
+
+        if (e.code === 'Space') {
+          e.preventDefault();
+          state.isRunning ? pauseTimer() : startTimer();
+        } else if (e.key.toLowerCase() === 'r') {
+          e.preventDefault();
+          resetTimer();
+        }
+      });
+
+      // --- Boot Application ---
+      initTheme();
+      sessionCountEl.textContent = state.completedSessions;
+      applyModeTheme(state.mode);
+      updateDisplay();
+      renderTasks();
+    })();
+  </script>
+</body>
+</html>
